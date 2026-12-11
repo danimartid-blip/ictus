@@ -157,6 +157,13 @@ h3 { font-size: 16px; font-weight: 700; }
 }
 .pend.hecho .check { background: var(--ok); border-color: var(--ok); }
 .pend.hecho .mov-det { text-decoration: line-through; color: var(--tinta-3); }
+.mov-cat.texto { white-space: pre-line; margin-top: 2px; }
+.punto { width: 28px; height: 28px; flex-shrink: 0; display: grid; place-items: center; }
+.punto::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tinta-3); }
+.abrir {
+  display: inline-block; margin-top: 8px; padding: 6px 12px; border-radius: 999px; background: var(--info-fondo);
+  color: var(--info); font-size: 13px; font-weight: 700; text-decoration: none;
+}
 
 /* ---------- Filtros ---------- */
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 40px 0 12px; scrollbar-width: none; }

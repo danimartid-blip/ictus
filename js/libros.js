@@ -295,22 +295,41 @@ async function guardarDiezmo(anio, d, forzar = false) {
 // ---------- Trámite de la cuenta bancaria ----------
 
 async function leerTramite() {
-  const [B, P, D] = await window.SheetsApi.leer(window.APP_CONFIG.APP_DB, ["Tramite!A1:C", "Pendientes!A1:E", "Datos!A1:B"]);
+  const cfg = window.APP_CONFIG;
+  const [B, P, D] = await window.SheetsApi.leer(cfg.APP_DB, ["Tramite!A1:C", "Pendientes!A1:F", "Datos!A1:B"]);
   const txt = (v) => String(v ?? "").trim();
+  // La guía va aparte: si esa pestaña falta o cambia de nombre, el resto del trámite se sigue viendo.
+  let G = [];
+  try {
+    [G] = await window.SheetsApi.leer(cfg.APP_DB, ["Guia!A1:F"]);
+  } catch (err) {
+    console.error(err);
+  }
   return {
     bitacora: B.slice(1).filter((f) => txt(f[1])).map((f) => ({ fecha: ymdDeCelda(f[0]) || txt(f[0]), hecho: txt(f[1]), detalle: txt(f[2]) })),
-    pendientes: P.slice(1).filter((f) => txt(f[1])).map((f) => ({ id: txt(f[0]), tarea: txt(f[1]), estado: txt(f[2]) || "Pendiente", nota: txt(f[3]), limite: txt(f[4]) })),
+    pendientes: P.slice(1)
+      .filter((f) => txt(f[1]))
+      .map((f) => ({ id: txt(f[0]), tarea: txt(f[1]), estado: txt(f[2]) || "Pendiente", nota: txt(f[3]), limite: txt(f[4]), enlace: txt(f[5]) })),
     datos: D.slice(1).filter((f) => txt(f[0])).map((f) => ({ clave: txt(f[0]), valor: txt(f[1]) })),
+    // Guia: id | seccion | paso | detalle | enlace | estado (Hecho, Falta o vacío si es solo información).
+    guia: (G || [])
+      .slice(1)
+      .filter((f) => txt(f[0]) && txt(f[2]))
+      .map((f) => ({ id: txt(f[0]), seccion: txt(f[1]), paso: txt(f[2]), detalle: txt(f[3]), enlace: txt(f[4]), estado: txt(f[5]) })),
   };
 }
 
-async function marcarPendiente(id, estado) {
+// Busca la fila por su id (columna A) y escribe el estado en la columna indicada.
+async function marcarFila(hoja, col, id, estado, queEs) {
   const cfg = window.APP_CONFIG;
-  const [col] = await window.SheetsApi.leer(cfg.APP_DB, ["Pendientes!A1:A"]);
-  const i = col.findIndex((f) => String(f[0] ?? "").trim() === id);
-  if (i < 1) throw new Error("No encontré ese pendiente en la planilla.");
-  await window.SheetsApi.escribir(cfg.APP_DB, `Pendientes!C${i + 1}`, [[estado]], "RAW");
+  const [ids] = await window.SheetsApi.leer(cfg.APP_DB, [`${hoja}!A1:A`]);
+  const i = ids.findIndex((f) => String(f[0] ?? "").trim() === id);
+  if (i < 1) throw new Error(`No encontré ese ${queEs} en la planilla.`);
+  await window.SheetsApi.escribir(cfg.APP_DB, `${hoja}!${col}${i + 1}`, [[estado]], "RAW");
 }
+
+const marcarPendiente = (id, estado) => marcarFila("Pendientes", "C", id, estado, "pendiente");
+const marcarGuia = (id, estado) => marcarFila("Guia", "F", id, estado, "paso");
 
 async function agregarBitacora(fecha, hecho, detalle) {
   // RAW: la fecha queda como texto AAAA-MM-DD, igual que el resto de esa pestaña.
@@ -327,6 +346,7 @@ window.Libros = {
   guardarDiezmo,
   guardarCuadratura,
   marcarPendiente,
+  marcarGuia,
   agregarBitacora,
 };
 })();

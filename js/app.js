@@ -287,6 +287,47 @@ function vistaDiezmos() {
       .join("")}`;
 }
 
+// Solo enlaces https: lo que venga en la planilla no puede abrir otra cosa.
+function botonEnlace(url) {
+  if (!/^https:\/\/[^\s"'<>]+$/.test(url || "")) return "";
+  const host = url.replace(/^https:\/\/([^/]+).*$/, "$1");
+  const texto = /(^|\.)(drive|docs)\.google\.com$/.test(host) ? "Abrir en Drive" : "Abrir";
+  return `<a class="abrir" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${texto} ↗</a>`;
+}
+
+function filaGuia(g) {
+  const conCheck = g.estado === "Hecho" || g.estado === "Falta";
+  const hecho = g.estado === "Hecho";
+  const marca = conCheck
+    ? `<button class="check" data-guia="${esc(g.id)}" aria-label="${hecho ? "Volver a pendiente" : "Marcar como listo"}">${hecho ? "✓" : ""}</button>`
+    : `<span class="punto" aria-hidden="true"></span>`;
+  return `<li class="pend guia ${hecho ? "hecho" : ""}">${marca}
+    <div class="mov-cuerpo"><div class="mov-det">${esc(g.paso)}</div>${g.detalle ? `<div class="mov-cat texto">${esc(g.detalle)}</div>` : ""}${botonEnlace(g.enlace)}</div>
+  </li>`;
+}
+
+function seccionesGuia(guia) {
+  const orden = [];
+  const grupos = {};
+  guia.forEach((g) => {
+    const s = g.seccion || "Guía";
+    if (!grupos[s]) {
+      grupos[s] = [];
+      orden.push(s);
+    }
+    grupos[s].push(g);
+  });
+  return orden
+    .map((s) => {
+      const items = grupos[s];
+      const conCheck = items.filter((g) => g.estado === "Hecho" || g.estado === "Falta");
+      const faltan = conCheck.filter((g) => g.estado !== "Hecho").length;
+      const cuenta = conCheck.length ? `<span class="cuenta">${faltan ? `faltan ${faltan} de ${conCheck.length}` : "todo listo"}</span>` : "";
+      return `<h2>${esc(s)} ${cuenta}</h2><div class="card lista"><ul>${items.map(filaGuia).join("")}</ul></div>`;
+    })
+    .join("");
+}
+
 function vistaTramite() {
   const t = E.tram;
   if (!t) return avisoError("tram", "el seguimiento del trámite");
@@ -296,10 +337,11 @@ function vistaTramite() {
       .map(
         (p) => `<li class="pend ${p.estado === "Hecho" ? "hecho" : ""}">
           <button class="check" data-pend="${esc(p.id)}" aria-label="${p.estado === "Hecho" ? "Volver a pendiente" : "Marcar como hecho"}">${p.estado === "Hecho" ? "✓" : ""}</button>
-          <div><div class="mov-det">${esc(p.tarea)}</div>${p.nota ? `<div class="mov-cat">${esc(p.nota)}</div>` : ""}${p.limite ? `<div class="mov-cat">Plazo: ${esc(fechaCorta(p.limite))}</div>` : ""}</div>
+          <div class="mov-cuerpo"><div class="mov-det">${esc(p.tarea)}</div>${p.nota ? `<div class="mov-cat texto">${esc(p.nota)}</div>` : ""}${p.limite ? `<div class="mov-cat">Plazo: ${esc(fechaCorta(p.limite))}</div>` : ""}${botonEnlace(p.enlace)}</div>
         </li>`
       )
       .join("") || `<li class="vacio">Nada pendiente.</li>`}</ul></div>
+    ${seccionesGuia(t.guia || [])}
     <h2>Bitácora</h2>
     <div class="card lista"><ul>${[...t.bitacora]
       .reverse()
@@ -523,22 +565,26 @@ function formBitacora() {
   });
 }
 
-async function alternarPendiente(btn) {
-  const p = E.tram.pendientes.find((x) => x.id === btn.dataset.pend);
-  if (!p) return;
-  const antes = p.estado;
+async function alternarEstado(item, valores, guardar) {
+  if (!item) return;
+  const antes = item.estado;
   // Se pinta al tiro y, si el guardado falla, vuelve a como estaba.
-  p.estado = antes === "Hecho" ? "Pendiente" : "Hecho";
+  item.estado = antes === "Hecho" ? valores.no : "Hecho";
   pintar();
   try {
-    await L.marcarPendiente(p.id, p.estado);
+    await guardar(item.id, item.estado);
   } catch (err) {
     console.error(err);
-    p.estado = antes;
+    item.estado = antes;
     pintar();
     showToast("No se pudo guardar el cambio.", "error");
   }
 }
+
+const alternarPendiente = (btn) =>
+  alternarEstado(E.tram.pendientes.find((x) => x.id === btn.dataset.pend), { no: "Pendiente" }, L.marcarPendiente);
+const alternarGuia = (btn) =>
+  alternarEstado((E.tram.guia || []).find((x) => x.id === btn.dataset.guia), { no: "Falta" }, L.marcarGuia);
 
 // ---------- Arranque ----------
 
@@ -587,7 +633,9 @@ function conectar() {
     }
     if (ev.target.closest("[data-accion=cuadrar]")) return formCuadrar();
     const pend = ev.target.closest("[data-pend]");
-    if (pend) alternarPendiente(pend);
+    if (pend) return alternarPendiente(pend);
+    const guia = ev.target.closest("[data-guia]");
+    if (guia) alternarGuia(guia);
   });
 }
 
