@@ -300,10 +300,12 @@ async function leerTramite() {
   const txt = (v) => String(v ?? "").trim();
   // La guía va aparte: si esa pestaña falta o cambia de nombre, el resto del trámite se sigue viendo.
   let G = [];
+  let guiaError = "";
   try {
     [G] = await window.SheetsApi.leer(cfg.APP_DB, ["Guia!A1:F"]);
   } catch (err) {
     console.error(err);
+    guiaError = err.message || "Error desconocido";
   }
   return {
     bitacora: B.slice(1).filter((f) => txt(f[1])).map((f) => ({ fecha: ymdDeCelda(f[0]) || txt(f[0]), hecho: txt(f[1]), detalle: txt(f[2]) })),
@@ -316,6 +318,7 @@ async function leerTramite() {
       .slice(1)
       .filter((f) => txt(f[0]) && txt(f[2]))
       .map((f) => ({ id: txt(f[0]), seccion: txt(f[1]), paso: txt(f[2]), detalle: txt(f[3]), enlace: txt(f[4]), estado: txt(f[5]) })),
+    guiaError,
   };
 }
 

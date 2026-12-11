@@ -216,7 +216,7 @@ function vistaInicio() {
   if (pend.length) {
     html += `<h2>Cuenta bancaria</h2><a class="card enlace" href="#tramite">
       <div class="card-titulo"><h3>${esc(pend[0].tarea)}</h3></div>
-      <p class="nota">${pend.length} ${pend.length === 1 ? "pendiente" : "pendientes"} del trámite</p>
+      <p class="nota">${pend.length} ${pend.length === 1 ? "pendiente" : "pendientes"} del trámite${(E.tram?.guia || []).length ? " · paso a paso del certificado de vigencia" : ""}</p>
     </a>`;
   }
 
@@ -332,7 +332,13 @@ function vistaTramite() {
   const t = E.tram;
   if (!t) return avisoError("tram", "el seguimiento del trámite");
   const pend = t.pendientes;
-  return `<h2 class="primero">Lo que falta <span class="cuenta">${pend.filter((p) => p.estado !== "Hecho").length} de ${pend.length}</span></h2>
+  const guia = t.guia || [];
+  const avisoGuia = t.guiaError
+    ? `<div class="aviso-error"><strong>No se pudo leer el paso a paso.</strong><p>${esc(t.guiaError)}</p></div>`
+    : "";
+  // El paso a paso va primero: es lo que se abre para mostrarle a alguien qué hay que hacer.
+  return `${guia.length || avisoGuia ? `<div class="primero-espacio"></div>${avisoGuia}${seccionesGuia(guia)}` : ""}
+    <h2 class="${guia.length || avisoGuia ? "" : "primero"}">Lo que falta del trámite del banco <span class="cuenta">${pend.filter((p) => p.estado !== "Hecho").length} de ${pend.length}</span></h2>
     <div class="card lista"><ul>${pend
       .map(
         (p) => `<li class="pend ${p.estado === "Hecho" ? "hecho" : ""}">
@@ -341,7 +347,6 @@ function vistaTramite() {
         </li>`
       )
       .join("") || `<li class="vacio">Nada pendiente.</li>`}</ul></div>
-    ${seccionesGuia(t.guia || [])}
     <h2>Bitácora</h2>
     <div class="card lista"><ul>${[...t.bitacora]
       .reverse()
